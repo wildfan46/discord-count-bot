@@ -14,8 +14,11 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC_DIR = os.path.join(REPO_DIR, "src")
+REFRESHER_DIR = os.path.join(REPO_DIR, "quip_refresher")
 sys.path.insert(0, SRC_DIR)
+sys.path.insert(0, REFRESHER_DIR)
 
 # Match the Lambda environment set in template.yaml.
 os.environ["TZ"] = "America/Chicago"

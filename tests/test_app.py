@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timedelta
 
 import pytest
+from boto3.dynamodb.conditions import Key
 
 import app
 import config
@@ -56,8 +57,54 @@ def test_normalize_subtype_keeps_real_values(subtype, expected):
     ]),
     (0, ["Logged it. Keep it classy, Sam"]),
 ])
-def test_whimsical_response_matches_count(count, choices):
+def test_whimsical_response_matches_count(table, count, choices):
+    # The table has no saved lines, so the built-in ones are used.
     assert app.get_whimsical_response(count, "Sam") in choices
+
+
+@pytest.mark.parametrize("count, tier", [
+    (1, "1"), (2, "2"), (4, "2"), (5, "5"), (12, "5"), (0, None), (-1, None),
+])
+def test_quip_tier(count, tier):
+    assert app.quip_tier(count) == tier
+
+
+def test_whimsical_response_uses_saved_lines(table):
+    table.query.return_value = {"Items": [
+        {"PK": "QUIPS", "SK": "TIER#2#00", "quip": "Easy there, {name}, the night is young"},
+    ]}
+
+    assert app.get_whimsical_response(3, "Sam") == "Easy there, Sam, the night is young"
+
+    assert table.query.call_args.kwargs["KeyConditionExpression"] == (
+        Key("PK").eq("QUIPS") & Key("SK").begins_with("TIER#2#")
+    )
+
+
+def test_whimsical_response_skips_unusable_saved_lines(table):
+    table.query.return_value = {"Items": [
+        {"quip": "   "}, {"quip": 7}, {}, {"quip": "Still standing"},
+    ]}
+
+    assert app.get_whimsical_response(5, "Sam") == "Still standing"
+
+
+@pytest.mark.parametrize("saved", [{"Items": []}, {}])
+def test_whimsical_response_falls_back_when_nothing_saved(table, saved):
+    table.query.return_value = saved
+
+    assert app.get_whimsical_response(1, "Sam") in app.fallback_responses("1", "Sam")
+
+
+def test_whimsical_response_falls_back_when_the_read_fails(table):
+    table.query.side_effect = RuntimeError("throttled")
+
+    assert app.get_whimsical_response(3, "Sam") in app.fallback_responses("2", "Sam")
+
+
+def test_whimsical_response_catch_all_skips_the_table(table):
+    assert app.get_whimsical_response(0, "Sam") == "Logged it. Keep it classy, Sam"
+    table.query.assert_not_called()
 
 
 # --- craft_response ---------------------------------------------------------

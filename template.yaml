@@ -72,6 +72,38 @@ Resources:
             Method: post
             RestApiId: !Ref DiscordBotApiGateway
 
+  # Daily refresher: asks Gemini for new witty /log replies and saves them
+  # to the table (PK "QUIPS"). Only this function can read the Gemini key.
+  QuipRefresherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: discord-count-quip-refresher
+      CodeUri: quip_refresher/
+      Handler: refresh.lambda_handler
+      Runtime: python3.12
+      MemorySize: 256
+      Timeout: 120
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref DiscordCountTable
+          GEMINI_KEY_PARAM: '/discord-count-bot/prod/GEMINI_API_KEY'
+          GEMINI_MODEL: 'gemini-3.8-flash'
+          QUIPS_PER_TIER: '10'
+          TZ: 'America/Chicago'
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref DiscordCountTable
+        - SSMParameterReadPolicy:
+            ParameterName: "discord-count-bot/prod/GEMINI_API_KEY"
+      Events:
+        DailyRefresh:
+          Type: ScheduleV2
+          Properties:
+            Name: discord-count-quip-refresh
+            Description: Refresh the bot's witty replies every morning
+            ScheduleExpression: cron(0 4 * * ? *)
+            ScheduleExpressionTimezone: America/Chicago
+
   # Explicit Lambda Permission
   ConfigLambdaPermission:
     Type: AWS::Lambda::Permission

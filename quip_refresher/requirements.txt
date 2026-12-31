@@ -1,0 +1,2 @@
+# No third-party packages: boto3 comes with the Lambda Python runtime and
+# Gemini is called with the standard library's urllib.
