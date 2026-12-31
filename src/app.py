@@ -261,7 +261,7 @@ def handle_stat_command(data):
 
     print("After Drink totalling")
 
-    message_lines = ["**2026 Drink Totals:**"]
+    message_lines = [f"**{current_year} Drink Totals:**"]
 
     sorted_stats = sorted(user_data.items(), key=lambda x: x[1]['total'], reverse=True)
 
