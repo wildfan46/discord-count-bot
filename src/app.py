@@ -68,13 +68,27 @@ def parse_user_date(user_input):
     return datetime.now().strftime('%Y-%m-%d')
 
 
+BLANK_SUBTYPES = {"", "none", "null", "standard"}
+
+
+def normalize_subtype(drink_subtype):
+    """Treat a missing, blank or placeholder subtype as 'Standard'."""
+    if drink_subtype is None:
+        return 'Standard'
+    cleaned = str(drink_subtype).strip()
+    if cleaned.lower() in BLANK_SUBTYPES:
+        return 'Standard'
+    return cleaned
+
+
 def craft_response(amount, drink_subtype, drink_type, occurred_at, username, ytd_total):
-    if drink_type == "wine":
-        inner = f"Logged {amount} {drink_subtype} {drink_type}s for {occurred_at}"
-    elif drink_subtype and not drink_subtype == 'Standard':
-        inner = f"Logged {amount} {drink_subtype}s for {occurred_at}"
-    else:
+    drink_subtype = normalize_subtype(drink_subtype)
+    if drink_subtype == 'Standard':
         inner = f"Logged {amount} {drink_type}s for {occurred_at}"
+    elif drink_type == "wine":
+        inner = f"Logged {amount} {drink_subtype} {drink_type}s for {occurred_at}"
+    else:
+        inner = f"Logged {amount} {drink_subtype}s for {occurred_at}"
     return f"{inner}. {get_whimsical_response(amount, username)}.\nYour YTD count is now {ytd_total}"
 
 
@@ -88,7 +102,7 @@ def handle_log_command(data):
 
     amount = options.get('amount')
     drink_type = options.get('type')
-    drink_subtype = options.get('subtype', 'Standard')
+    drink_subtype = normalize_subtype(options.get('subtype'))
     print("Before parsing date")
     occurred_at = parse_user_date(options.get('date', "today"))
 
