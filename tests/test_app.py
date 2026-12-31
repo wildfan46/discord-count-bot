@@ -92,6 +92,93 @@ def test_craft_response_blank_wine(fixed_whimsy):
     )
 
 
+@pytest.mark.parametrize("location", [None, "", "   "])
+def test_craft_response_without_location_keeps_wording(fixed_whimsy, location):
+    assert app.craft_response(2, None, "beer", "2026-12-30", "Sam", 10, location) == (
+        "Logged 2 beers for 2026-12-30. Cheers.\nYour YTD count is now 10"
+    )
+
+
+def test_craft_response_with_location(fixed_whimsy):
+    assert app.craft_response(1, "IPA", "beer", "2026-12-30", "Sam", 4, " bar ") == (
+        "Logged 1 IPAs for 2026-12-30 (location: bar). Cheers.\nYour YTD count is now 4"
+    )
+
+
+# --- location ---------------------------------------------------------------
+
+@pytest.mark.parametrize("location, expected", [
+    (None, None),
+    ("", None),
+    ("   ", None),
+    ("  beach ", "beach"),
+    ("Joe's place", "Joe's place"),
+])
+def test_normalize_location(location, expected):
+    assert app.normalize_location(location) == expected
+
+
+def names(choices):
+    return [c["name"] for c in choices]
+
+
+@pytest.mark.parametrize("typed", [None, "", "  "])
+def test_location_choices_with_nothing_typed_lists_suggestions(typed):
+    choices = app.location_choices(typed)
+    assert names(choices) == app.LOCATION_SUGGESTIONS
+    assert all(c["name"] == c["value"] for c in choices)
+
+
+def test_location_choices_put_prefix_matches_before_contains():
+    # "bar" starts with "b"; "beach", "brewery", "boat" too; "cabin" and
+    # "golf course" only contain a "b" or not at all.
+    assert names(app.location_choices("b")) == [
+        "b", "bar", "beach", "brewery", "boat", "cabin",
+    ]
+
+
+def test_location_choices_exact_suggestion_is_not_repeated():
+    assert names(app.location_choices("Bar")) == ["bar"]
+
+
+def test_location_choices_free_text_comes_first():
+    assert names(app.location_choices("Joe's lake house")) == ["Joe's lake house"]
+
+
+def test_location_choices_respect_discord_limits(monkeypatch):
+    monkeypatch.setattr(app, "LOCATION_SUGGESTIONS", [f"spot {i}" for i in range(40)])
+    assert len(app.location_choices("spot")) == 25
+    assert names(app.location_choices("x" * 150)) == ["x" * 100]
+
+
+def autocomplete_interaction(command, options):
+    return {"type": 4, "data": {"name": command, "options": options}}
+
+
+def test_handle_autocomplete_location():
+    data = autocomplete_interaction("log", [
+        {"name": "amount", "value": 2},
+        {"name": "location", "value": "air", "focused": True},
+    ])
+    assert app.handle_autocomplete(data) == {
+        "type": 8,
+        "data": {"choices": [
+            {"name": "air", "value": "air"},
+            {"name": "airport", "value": "airport"},
+        ]},
+    }
+
+
+@pytest.mark.parametrize("data", [
+    autocomplete_interaction("log", [{"name": "subtype", "value": "I", "focused": True}]),
+    autocomplete_interaction("log", [{"name": "location", "value": "bar"}]),
+    {"type": 4, "data": {"name": "log"}},
+    autocomplete_interaction("stats", [{"name": "location", "value": "bar", "focused": True}]),
+])
+def test_handle_autocomplete_other_options_get_no_choices(data):
+    assert app.handle_autocomplete(data) == {"type": 8, "data": {"choices": []}}
+
+
 # --- parse_user_date --------------------------------------------------------
 
 def test_parse_user_date_absolute():
@@ -139,6 +226,32 @@ def test_handle_log_command_writes_and_totals(table, fixed_whimsy):
     assert drink["SK"].startswith("USER#u1#T")
     assert drink["drink_subtype"] == "Standard"
     assert drink["occurred_at"] == "2026-12-30"
+    assert "location" not in drink
+
+
+def test_handle_log_command_stores_location(table, fixed_whimsy):
+    reply = app.handle_log_command(log_interaction([
+        {"name": "amount", "value": 2},
+        {"name": "type", "value": "beer"},
+        {"name": "date", "value": "2026-12-30"},
+        {"name": "location", "value": "  airport "},
+    ]))
+
+    assert reply == "Logged 2 beers for 2026-12-30 (location: airport). Cheers.\nYour YTD count is now 0"
+    drink = table.put_item.call_args_list[1].kwargs["Item"]
+    assert drink["location"] == "airport"
+
+
+def test_handle_log_command_ignores_blank_location(table, fixed_whimsy):
+    reply = app.handle_log_command(log_interaction([
+        {"name": "amount", "value": 1},
+        {"name": "type", "value": "beer"},
+        {"name": "date", "value": "2026-12-30"},
+        {"name": "location", "value": "   "},
+    ]))
+
+    assert reply == "Logged 1 beers for 2026-12-30. Cheers.\nYour YTD count is now 0"
+    assert "location" not in table.put_item.call_args_list[1].kwargs["Item"]
 
 
 def test_handle_log_command_defaults_date_to_today(table, fixed_whimsy):
@@ -216,6 +329,18 @@ def test_lambda_handler_routes_stats(signed_event, monkeypatch):
 def test_lambda_handler_unknown_command(signed_event):
     res = app.lambda_handler(signed_event(json.dumps({"type": 2, "data": {"name": "nope"}})), None)
     assert res == {"statusCode": 400, "body": "unknown interaction"}
+
+
+def test_lambda_handler_answers_autocomplete(signed_event):
+    body = json.dumps({"type": 4, "data": {"name": "log", "options": [
+        {"name": "location", "value": "home", "focused": True},
+    ]}})
+    res = app.lambda_handler(signed_event(body), None)
+    assert res["statusCode"] == 200
+    assert json.loads(res["body"]) == {
+        "type": 8,
+        "data": {"choices": [{"name": "home", "value": "home"}]},
+    }
 
 
 def test_lambda_handler_ignores_other_interaction_types(signed_event):
