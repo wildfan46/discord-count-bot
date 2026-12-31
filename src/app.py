@@ -81,7 +81,72 @@ def normalize_subtype(drink_subtype):
     return cleaned
 
 
-def craft_response(amount, drink_subtype, drink_type, occurred_at, username, ytd_total):
+# Suggestions shown while typing the optional /log "location" option.
+# The option is free text, so anything else typed is accepted too.
+LOCATION_SUGGESTIONS = [
+    "home",
+    "bar",
+    "friends",
+    "beach",
+    "airport",
+    "restaurant",
+    "brewery",
+    "party",
+    "concert",
+    "sporting event",
+    "wedding",
+    "cabin",
+    "boat",
+    "golf course",
+    "work event",
+]
+
+# Discord limits: at most 25 autocomplete choices, each 1-100 characters.
+MAX_AUTOCOMPLETE_CHOICES = 25
+MAX_CHOICE_LENGTH = 100
+
+
+def normalize_location(location):
+    """Return the trimmed location, or None when it is missing or blank."""
+    if location is None:
+        return None
+    cleaned = str(location).strip()
+    return cleaned or None
+
+
+def location_choices(typed):
+    """Autocomplete choices for the location option.
+
+    What the user has typed comes first so free text is one tap away,
+    followed by the suggestions that start with it, then the ones that
+    only contain it.
+    """
+    typed = (normalize_location(typed) or "")[:MAX_CHOICE_LENGTH]
+    needle = typed.lower()
+
+    starts = [s for s in LOCATION_SUGGESTIONS if s.startswith(needle)]
+    contains = [s for s in LOCATION_SUGGESTIONS if needle in s and s not in starts]
+    values = starts + contains
+    if typed and needle not in values:
+        values.insert(0, typed)
+
+    return [{"name": v, "value": v} for v in values[:MAX_AUTOCOMPLETE_CHOICES]]
+
+
+def handle_autocomplete(data):
+    """Answer an autocomplete interaction (type 4) for /log."""
+    focused = next(
+        (opt for opt in data['data'].get('options', []) if opt.get('focused')),
+        None,
+    )
+    if data['data']['name'] == 'log' and focused and focused['name'] == 'location':
+        choices = location_choices(focused.get('value'))
+    else:
+        choices = []
+    return {"type": 8, "data": {"choices": choices}}
+
+
+def craft_response(amount, drink_subtype, drink_type, occurred_at, username, ytd_total, location=None):
     drink_subtype = normalize_subtype(drink_subtype)
     if drink_subtype == 'Standard':
         inner = f"Logged {amount} {drink_type}s for {occurred_at}"
@@ -89,6 +154,9 @@ def craft_response(amount, drink_subtype, drink_type, occurred_at, username, ytd
         inner = f"Logged {amount} {drink_subtype} {drink_type}s for {occurred_at}"
     else:
         inner = f"Logged {amount} {drink_subtype}s for {occurred_at}"
+    location = normalize_location(location)
+    if location:
+        inner = f"{inner} (location: {location})"
     return f"{inner}. {get_whimsical_response(amount, username)}.\nYour YTD count is now {ytd_total}"
 
 
@@ -105,6 +173,7 @@ def handle_log_command(data):
     drink_subtype = normalize_subtype(options.get('subtype'))
     print("Before parsing date")
     occurred_at = parse_user_date(options.get('date', "today"))
+    location = normalize_location(options.get('location'))
 
     # Generate a unique Sort Key (SK) using timestamp and a UUID to prevent collisions
     current_time = datetime.now()
@@ -120,18 +189,19 @@ def handle_log_command(data):
         }
     )
     # Put drink log into DynamoDB
-    table.put_item(
-        Item={
-            'PK': f"SERVER#{guild_id}",
-            'SK': f"USER#{user_id}#T{log_timestamp}",
-            'user': user_id,
-            'amount': amount,
-            'drink_type': drink_type,
-            'drink_subtype': drink_subtype,
-            'occurred_at': occurred_at,
-            'logged_at': log_timestamp
-        }
-    )
+    drink_log = {
+        'PK': f"SERVER#{guild_id}",
+        'SK': f"USER#{user_id}#T{log_timestamp}",
+        'user': user_id,
+        'amount': amount,
+        'drink_type': drink_type,
+        'drink_subtype': drink_subtype,
+        'occurred_at': occurred_at,
+        'logged_at': log_timestamp
+    }
+    if location:
+        drink_log['location'] = location
+    table.put_item(Item=drink_log)
     print("After Dynamo Writes")
 
     response = table.query(
@@ -146,7 +216,7 @@ def handle_log_command(data):
     items = response.get('Items', [])
     total_amount = sum(item.get('amount', 0) for item in items)
 
-    response = craft_response(amount, drink_subtype, drink_type, occurred_at, username, total_amount)
+    response = craft_response(amount, drink_subtype, drink_type, occurred_at, username, total_amount, location)
 
     return response
 
@@ -243,3 +313,7 @@ def lambda_handler(event, context):
             }
         else:
             return {"statusCode": 400, "body": "unknown interaction"}
+
+    if data['type'] == 4:
+        print("Handling Autocomplete")
+        return {"statusCode": 200, "body": json.dumps(handle_autocomplete(data))}

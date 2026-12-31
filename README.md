@@ -71,6 +71,24 @@ A serverless Discord counting bot implemented as an AWS Lambda function.
         - Build and deploy the Lambda using AWS SAM.
         - Use OIDC for AWS credentials.
 
+### Updating the slash commands in Discord
+
+Discord only shows a new slash-command option after the command is updated
+through its API. `scripts/register_commands.py` adds the optional `location`
+option to the existing `/log` command and leaves its other options as they
+are. It reads credentials from environment variables, so nothing secret is
+committed:
+
+```sh
+export DISCORD_APP_ID=...      # Developer Portal > General Information
+export DISCORD_BOT_TOKEN=...   # Developer Portal > Bot
+# export DISCORD_GUILD_ID=...  # only if /log is registered to one server
+python scripts/register_commands.py --dry-run   # preview
+python scripts/register_commands.py             # apply
+```
+
+Running it again is safe: it does nothing once `location` is there.
+
 ## Contributing
 
 Contributions are welcome! Please open issues or pull requests for improvements or bug fixes.
