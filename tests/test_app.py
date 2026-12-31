@@ -281,7 +281,7 @@ def test_handle_stat_command_totals_this_year(table):
     ]}
 
     assert app.handle_stat_command({"guild_id": "g1"}) == "\n".join([
-        "**2026 Drink Totals:**",
+        f"**{year} Drink Totals:**",
         f"Unknown: 5 (Last updated: {year}-02-01)",
         f"Sam: 3 (Last updated: {year}-03-01)",
         f"User u3: 1 (Last updated: {year}-04-01)",
@@ -289,7 +289,27 @@ def test_handle_stat_command_totals_this_year(table):
 
 
 def test_handle_stat_command_with_no_logs(table):
-    assert app.handle_stat_command({"guild_id": "g1"}) == "**2026 Drink Totals:**"
+    year = datetime.now().year
+    assert app.handle_stat_command({"guild_id": "g1"}) == f"**{year} Drink Totals:**"
+
+
+def test_handle_stat_command_header_follows_the_year(table, monkeypatch):
+    class NewYear(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2027, 1, 1, 0, 5)
+
+    monkeypatch.setattr(app, "datetime", NewYear)
+    table.query.return_value = {"Items": [
+        {"SK": "USER#u1#METADATA", "nickname": "Sam"},
+        {"SK": "USER#u1#T1", "amount": 4, "occurred_at": "2026-12-31"},
+        {"SK": "USER#u1#T2", "amount": 1, "occurred_at": "2027-01-01"},
+    ]}
+
+    assert app.handle_stat_command({"guild_id": "g1"}) == "\n".join([
+        "**2027 Drink Totals:**",
+        "Sam: 1 (Last updated: 2027-01-01)",
+    ])
 
 
 # --- lambda_handler ---------------------------------------------------------
