@@ -1,17 +1,50 @@
-name: Deploy Lambda (SAM)
+name: CI/CD
 
 on:
+  pull_request:
+    branches: [ "main" ]
   push:
     branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
-  build-deploy:
+  # Runs on every pull request and push. Needs no AWS credentials.
+  test-build:
     runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests (100% branch coverage required)
+        run: pytest
+
+      - name: Install SAM CLI
+        run: pip install aws-sam-cli
+
+      - name: Build
+        run: sam build
+
+  # Deploys only on pushes to main or a manual run, never on pull requests,
+  # and only after tests and build have passed.
+  deploy:
+    needs: test-build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
