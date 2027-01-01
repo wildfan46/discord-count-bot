@@ -80,8 +80,18 @@ def test_ask_gemini_sends_json_request_and_parses_answer(urlopen):
     body = json.loads(request.data)
     assert body["generationConfig"]["responseMimeType"] == "application/json"
     assert body["generationConfig"]["responseJsonSchema"] == refresh.response_schema(1)
+    assert body["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
     assert "Write 1 new lines" in body["contents"][0]["parts"][0]["text"]
     assert urlopen.call_args.kwargs["timeout"] == refresh.HTTP_TIMEOUT_SECONDS
+
+
+def test_ask_gemini_can_leave_thinking_to_the_model(urlopen):
+    urlopen.return_value = FakeResponse(json.dumps(gemini_payload([{"text": "{}"}])).encode())
+
+    assert refresh.ask_gemini("secret", "gemini-test", 1, thinking_level="") == {}
+
+    body = json.loads(urlopen.call_args.args[0].data)
+    assert "thinkingConfig" not in body["generationConfig"]
 
 
 def test_ask_gemini_reports_http_errors(urlopen):
@@ -187,13 +197,14 @@ def aws(monkeypatch):
 def test_lambda_handler_writes_lines(aws, monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "gemini-custom")
     monkeypatch.setenv("QUIPS_PER_TIER", "2")
+    monkeypatch.setenv("GEMINI_THINKING_LEVEL", "minimal")
     ask = mock.MagicMock(return_value={"1": ["One", "Two"], "2": ["Three"], "5": []})
     monkeypatch.setattr(refresh, "ask_gemini", ask)
 
     summary = refresh.lambda_handler({}, None)
 
     assert summary == {"model": "gemini-custom", "written": 3, "skipped": 3}
-    ask.assert_called_once_with("gemini-key", "gemini-custom", 2)
+    ask.assert_called_once_with("gemini-key", "gemini-custom", 2, "minimal")
     aws["ssm"].get_parameter.assert_called_once_with(
         Name="/discord-count-bot/test/GEMINI_API_KEY", WithDecryption=True
     )
@@ -205,12 +216,15 @@ def test_lambda_handler_writes_lines(aws, monkeypatch):
 def test_lambda_handler_uses_defaults(aws, monkeypatch):
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
     monkeypatch.delenv("QUIPS_PER_TIER", raising=False)
+    monkeypatch.delenv("GEMINI_THINKING_LEVEL", raising=False)
     ask = mock.MagicMock(return_value={"1": ["One"]})
     monkeypatch.setattr(refresh, "ask_gemini", ask)
 
     summary = refresh.lambda_handler({}, None)
 
-    ask.assert_called_once_with("gemini-key", refresh.DEFAULT_MODEL, refresh.DEFAULT_PER_TIER)
+    ask.assert_called_once_with(
+        "gemini-key", refresh.DEFAULT_MODEL, refresh.DEFAULT_PER_TIER, "low"
+    )
     assert summary["written"] == 1
 
 

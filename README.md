@@ -115,7 +115,9 @@ Setup, once:
     ```
 
 The model is set by `GEMINI_MODEL` in `template.yaml` (default
-`gemini-3.8-flash`), and the number of lines per tier by `QUIPS_PER_TIER`.
+`gemini-3.8-flash`), how much it thinks by `GEMINI_THINKING_LEVEL` (default
+`low`, which keeps the call fast), and the number of lines per tier by
+`QUIPS_PER_TIER`.
 
 ## Contributing
 

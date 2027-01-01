@@ -82,12 +82,13 @@ Resources:
       Handler: refresh.lambda_handler
       Runtime: python3.12
       MemorySize: 256
-      Timeout: 120
+      Timeout: 300
       Environment:
         Variables:
           TABLE_NAME: !Ref DiscordCountTable
           GEMINI_KEY_PARAM: '/discord-count-bot/prod/GEMINI_API_KEY'
           GEMINI_MODEL: 'gemini-3.8-flash'
+          GEMINI_THINKING_LEVEL: 'low'
           QUIPS_PER_TIER: '10'
           TZ: 'America/Chicago'
       Policies:

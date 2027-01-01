@@ -16,6 +16,8 @@ Settings (environment variables):
     TABLE_NAME        the bot's DynamoDB table
     GEMINI_KEY_PARAM  Parameter Store name of the Gemini API key (SecureString)
     GEMINI_MODEL      Gemini model id, for example gemini-3.8-flash
+    GEMINI_THINKING_LEVEL  minimal, low (default), medium or high; empty
+                      leaves the model's own default
     QUIPS_PER_TIER    lines to keep per tier (default 10)
 
 It uses boto3 (already in the Lambda runtime) and the standard library only.
@@ -32,7 +34,11 @@ import boto3
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODEL = "gemini-3.8-flash"
 DEFAULT_PER_TIER = 10
-HTTP_TIMEOUT_SECONDS = 60
+# Short, light thinking is plenty for one-liners and keeps the call fast.
+# Set GEMINI_THINKING_LEVEL to an empty string to use the model's default.
+DEFAULT_THINKING_LEVEL = "low"
+# A scheduled run has no one waiting on it, so give Gemini time to answer.
+HTTP_TIMEOUT_SECONDS = 240
 
 # Must match src/app.py.
 QUIPS_PK = "QUIPS"
@@ -117,14 +123,17 @@ def response_schema(per_tier):
     }
 
 
-def ask_gemini(api_key, model, per_tier):
+def ask_gemini(api_key, model, per_tier, thinking_level=DEFAULT_THINKING_LEVEL):
     """Call Gemini's generateContent and return the parsed JSON object."""
+    generation_config = {
+        "responseMimeType": "application/json",
+        "responseJsonSchema": response_schema(per_tier),
+    }
+    if thinking_level:
+        generation_config["thinkingConfig"] = {"thinkingLevel": thinking_level}
     body = {
         "contents": [{"role": "user", "parts": [{"text": build_prompt(per_tier)}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseJsonSchema": response_schema(per_tier),
-        },
+        "generationConfig": generation_config,
     }
     request = urllib.request.Request(
         GEMINI_URL.format(model=model),
@@ -223,9 +232,10 @@ def lambda_handler(event, context):
     table_name = os.environ["TABLE_NAME"]
     model = os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
     per_tier = int(os.environ.get("QUIPS_PER_TIER") or DEFAULT_PER_TIER)
+    thinking_level = os.environ.get("GEMINI_THINKING_LEVEL", DEFAULT_THINKING_LEVEL)
 
     api_key = get_api_key(os.environ["GEMINI_KEY_PARAM"])
-    quips = ask_gemini(api_key, model, per_tier)
+    quips = ask_gemini(api_key, model, per_tier, thinking_level)
     items, skipped = plan_writes(quips, per_tier)
 
     if not items:
