@@ -89,6 +89,34 @@ python scripts/register_commands.py             # apply
 
 Running it again is safe: it does nothing once `location` is there.
 
+### Witty replies refreshed daily by Gemini
+
+The line the bot adds after each `/log` comes from the DynamoDB table
+(PK `QUIPS`, SK `TIER#<tier>#<nn>`), where tier `1` is one drink, `2` is two
+to four and `5` is five or more. A second function,
+`discord-count-quip-refresher` (`quip_refresher/refresh.py`), runs every day
+at 4 AM Central, asks Google Gemini for 10 new lines per tier and overwrites
+those slots. A line that is too long, has a link or an @ mention, or uses a
+placeholder other than `{name}` is skipped, and its slot keeps the previous
+line. If the table has no lines for a tier, or the read fails, the bot uses
+its built-in lines, so `/log` always answers.
+
+Setup, once:
+
+1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Store it in Parameter Store as a SecureString:
+    ```sh
+    aws ssm put-parameter --name /discord-count-bot/prod/GEMINI_API_KEY \
+      --type SecureString --value '<your key>'
+    ```
+3. After the stack deploys, fill the table once instead of waiting for 4 AM:
+    ```sh
+    aws lambda invoke --function-name discord-count-quip-refresher out.json && cat out.json
+    ```
+
+The model is set by `GEMINI_MODEL` in `template.yaml` (default
+`gemini-3.8-flash`), and the number of lines per tier by `QUIPS_PER_TIER`.
+
 ## Contributing
 
 Contributions are welcome! Please open issues or pull requests for improvements or bug fixes.

@@ -22,31 +22,85 @@ dynamodb = boto3.resource('dynamodb')
 table = dynamodb.Table('discord-counts')  # This name must match template.yaml
 
 
-def get_whimsical_response(count, user_name):
-    # Responses based on the number of drinks logged for that day
+# Witty lines written each day by the quip refresher (quip_refresher/refresh.py)
+# live in the same table under one partition, one slot per line:
+#   PK "QUIPS", SK "TIER#<tier>#<nn>", attribute "quip".
+# A line may hold a {name} placeholder for the person's name.
+QUIPS_PK = "QUIPS"
+QUIP_ATTR = "quip"
+NAME_PLACEHOLDER = "{name}"
+
+
+def quip_tier(count):
+    """The tier a drink count falls in, or None for the catch-all reply.
+
+    Tiers are named by their lowest count: "1" is one drink, "2" is two to
+    four, "5" is five or more. The refresher writes lines for these three.
+    """
     if count == 1:
-        responses = [
+        return "1"
+    elif 2 <= count <= 4:
+        return "2"
+    elif count >= 5:
+        return "5"
+    return None
+
+
+def fallback_responses(tier, user_name):
+    """The built-in lines, used when the table has none for this tier."""
+    if tier == "1":
+        return [
             f"A fine start {user_name}, but those are rookie numbers.",
             f"The journey of a thousand drinks begins with one, {user_name}.",
             "Hydration is important. Wait, this isn't water.",
             "At least it isn't water I guess"
         ]
-    elif 2 <= count <= 4:
-        responses = [
+    elif tier == "2":
+        return [
             "Moving into the 'social butterfly' territory.",
             "I'm not saying you're a pro, but I'm impressed.",
             "Your liver has entered the chat."
         ]
-    elif count >= 5:
-        responses = [
+    elif tier == "5":
+        return [
             "Here is the link for the nearest AA meeting: [Google Maps](https://www.google.com/maps/search/aa+meetings+near+me)",
             "Do you want me to call a cab, or should I just call your mom?",
             "At this point, the DynamoDB table is just concerned for you.",
             "Please remember what a 'vegetable' looks like tomorrow."
         ]
-    else:
-        responses = [f"Logged it. Keep it classy, {user_name}"]
+    return [f"Logged it. Keep it classy, {user_name}"]
 
+
+def stored_responses(tier, user_name):
+    """Lines the refresher saved for this tier, with {name} filled in.
+
+    One small Query. Any error, or no usable lines, gives an empty list so
+    the caller falls back to the built-in lines and /log still answers.
+    """
+    try:
+        response = table.query(
+            KeyConditionExpression=(
+                Key('PK').eq(QUIPS_PK) & Key('SK').begins_with(f"TIER#{tier}#")
+            )
+        )
+        items = response.get('Items', [])
+        lines = [item.get(QUIP_ATTR) for item in items]
+    except Exception as error:  # never let a bad read break /log
+        print(f"Quip lookup failed, using built-in lines: {error!r}")
+        return []
+    return [
+        line.replace(NAME_PLACEHOLDER, str(user_name))
+        for line in lines
+        if isinstance(line, str) and line.strip()
+    ]
+
+
+def get_whimsical_response(count, user_name):
+    # Responses based on the number of drinks logged
+    tier = quip_tier(count)
+    responses = stored_responses(tier, user_name) if tier else []
+    if not responses:
+        responses = fallback_responses(tier, user_name)
     return random.choice(responses)
 
 
