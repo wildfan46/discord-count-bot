@@ -32,6 +32,9 @@ def test_build_prompt_names_tiers_examples_and_count():
     assert '"5": five or more drinks' in prompt
     assert "Your liver has entered the chat" in prompt
     assert "{name}" in prompt
+    assert "egg them on toward the next round" in prompt
+    assert "Never joke about or encourage driving after drinking" in prompt
+    assert "playful concern" not in prompt
 
 
 def test_response_schema_fixes_the_count_per_tier():
