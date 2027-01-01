@@ -146,18 +146,51 @@ def handle_autocomplete(data):
     return {"type": 8, "data": {"choices": choices}}
 
 
+BLANK_TYPES = {"", "none", "null"}
+
+
+def normalize_type(drink_type):
+    """Return the trimmed drink type, or None when it is missing or a placeholder."""
+    if drink_type is None:
+        return None
+    cleaned = str(drink_type).strip()
+    if cleaned.lower() in BLANK_TYPES:
+        return None
+    return cleaned
+
+
+def pluralize(word, amount):
+    """Add an "s" unless exactly one was logged."""
+    return word if amount == 1 else f"{word}s"
+
+
+# A reply line that already ends with one of these gets no extra period.
+SENTENCE_ENDINGS = (".", "!", "?", "\u2026")
+
+
+def end_sentence(text):
+    """Return text ending in exactly one sentence mark."""
+    text = str(text).rstrip()
+    if text.endswith(SENTENCE_ENDINGS):
+        return text
+    return f"{text}."
+
+
 def craft_response(amount, drink_subtype, drink_type, occurred_at, username, ytd_total, location=None):
     drink_subtype = normalize_subtype(drink_subtype)
+    drink_type = normalize_type(drink_type)
     if drink_subtype == 'Standard':
-        inner = f"Logged {amount} {drink_type}s for {occurred_at}"
-    elif drink_type == "wine":
-        inner = f"Logged {amount} {drink_subtype} {drink_type}s for {occurred_at}"
+        what = pluralize(drink_type or "drink", amount)
+    elif drink_type and drink_type.lower() == "wine":
+        what = f"{drink_subtype} {pluralize(drink_type, amount)}"
     else:
-        inner = f"Logged {amount} {drink_subtype}s for {occurred_at}"
+        what = pluralize(drink_subtype, amount)
+    inner = f"Logged {amount} {what} for {occurred_at}"
     location = normalize_location(location)
     if location:
         inner = f"{inner} (location: {location})"
-    return f"{inner}. {get_whimsical_response(amount, username)}.\nYour YTD count is now {ytd_total}"
+    quip = end_sentence(get_whimsical_response(amount, username))
+    return f"{inner}. {quip}\nYour YTD count is now {ytd_total}"
 
 
 def handle_log_command(data):
@@ -169,7 +202,7 @@ def handle_log_command(data):
     username = data['member']['nick']
 
     amount = options.get('amount')
-    drink_type = options.get('type')
+    drink_type = normalize_type(options.get('type'))
     drink_subtype = normalize_subtype(options.get('subtype'))
     print("Before parsing date")
     occurred_at = parse_user_date(options.get('date', "today"))
@@ -194,11 +227,12 @@ def handle_log_command(data):
         'SK': f"USER#{user_id}#T{log_timestamp}",
         'user': user_id,
         'amount': amount,
-        'drink_type': drink_type,
         'drink_subtype': drink_subtype,
         'occurred_at': occurred_at,
         'logged_at': log_timestamp
     }
+    if drink_type:
+        drink_log['drink_type'] = drink_type
     if location:
         drink_log['location'] = location
     table.put_item(Item=drink_log)
