@@ -49,16 +49,17 @@ MAX_QUIP_LENGTH = 150
 
 # Tiers are named by their lowest drink count, as in src/app.py.
 TIERS = {
-    "1": "their first drink of the day",
-    "2": "two to four drinks",
-    "5": "five or more drinks",
+    "1": "a single drink (not necessarily their first; people often log "
+    "drinks one at a time as they go)",
+    "2": "two to four drinks at once",
+    "5": "five or more drinks at once",
 }
 
-# A few of the original lines, so Gemini keeps the same tone.
+# A few of the original lines, so Gemini keeps the same voice.
 EXAMPLES = {
     "1": [
         "A fine start {name}, but those are rookie numbers",
-        "Hydration is important. Wait, this isn't water",
+        "At least it isn't water I guess",
     ],
     "2": [
         "Moving into the 'social butterfly' territory",
@@ -66,7 +67,7 @@ EXAMPLES = {
     ],
     "5": [
         "Do you want me to call a cab, or should I just call your mom?",
-        "Please remember what a 'vegetable' looks like tomorrow",
+        "At this point, the DynamoDB table is just concerned for you",
     ],
 }
 
@@ -80,7 +81,14 @@ def build_prompt(per_tier):
     lines = [
         "You write short, witty one-line replies for a Discord bot that a "
         "group of friends uses to log drinks. The bot posts one line right "
-        "after someone logs a drink, picked by how many they just logged.",
+        "after someone logs drinks, picked by how many they logged in that "
+        "one entry.",
+        "",
+        "The audience is a tight group of friends around 30 who drink "
+        "responsibly and love giving each other a hard time. They want the "
+        "bot to be edgy and funny, not a wellness app: roast the person, hype "
+        "them up, egg them on toward the next round, and joke about "
+        "hangovers, questionable decisions and tomorrow's regrets.",
         "",
         "Tiers:",
     ]
@@ -88,7 +96,8 @@ def build_prompt(per_tier):
         lines.append(f'- "{tier}": {meaning}')
     lines += [
         "",
-        "Examples of the tone, per tier:",
+        "Examples of the voice, per tier (match the voice, then push it a "
+        "bit further):",
     ]
     for tier, examples in EXAMPLES.items():
         for example in examples:
@@ -97,9 +106,12 @@ def build_prompt(per_tier):
         "",
         f"Write {per_tier} new lines for each tier. Rules:",
         f"- One sentence or two, under {MAX_QUIP_LENGTH} characters.",
-        "- Good-natured teasing. At the higher tiers lean into playful concern "
-        "(water, food, a ride home). Never encourage drinking more, driving, "
-        "or anything unsafe, and never insult anyone.",
+        "- Be bold. Skip the lectures, the health advice and the reminders to "
+        "drink water. The higher the tier, the bigger the roast or the hype.",
+        "- Keep it ribbing between friends: no slurs, nothing about race, "
+        "religion, gender, sexuality, body or looks, and no insults meant to "
+        "really hurt.",
+        "- Never joke about or encourage driving after drinking.",
         f"- You may use {NAME_PLACEHOLDER} once for the person's name. Use no "
         "other braces or placeholders.",
         "- No links, no @ mentions, no hashtags, no line breaks.",
