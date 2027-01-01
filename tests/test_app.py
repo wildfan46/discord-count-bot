@@ -76,7 +76,7 @@ def test_craft_response_blank_subtype(fixed_whimsy, subtype):
 
 def test_craft_response_beer_with_subtype(fixed_whimsy):
     assert app.craft_response(1, "IPA", "beer", "2026-12-30", "Sam", 4) == (
-        "Logged 1 IPAs for 2026-12-30. Cheers.\nYour YTD count is now 4"
+        "Logged 1 IPA for 2026-12-30. Cheers.\nYour YTD count is now 4"
     )
 
 
@@ -88,7 +88,7 @@ def test_craft_response_red_wine(fixed_whimsy):
 
 def test_craft_response_blank_wine(fixed_whimsy):
     assert app.craft_response(1, "", "wine", "2026-12-30", "Sam", 1) == (
-        "Logged 1 wines for 2026-12-30. Cheers.\nYour YTD count is now 1"
+        "Logged 1 wine for 2026-12-30. Cheers.\nYour YTD count is now 1"
     )
 
 
@@ -101,7 +101,7 @@ def test_craft_response_without_location_keeps_wording(fixed_whimsy, location):
 
 def test_craft_response_with_location(fixed_whimsy):
     assert app.craft_response(1, "IPA", "beer", "2026-12-30", "Sam", 4, " bar ") == (
-        "Logged 1 IPAs for 2026-12-30 (location: bar). Cheers.\nYour YTD count is now 4"
+        "Logged 1 IPA for 2026-12-30 (location: bar). Cheers.\nYour YTD count is now 4"
     )
 
 
@@ -147,7 +147,7 @@ def test_craft_response_no_double_period(monkeypatch):
         lambda count, name: f"The journey of a thousand drinks begins with one, {name}.",
     )
     assert app.craft_response(1, None, "beer", "2026-12-31", "Ty", 1) == (
-        "Logged 1 beers for 2026-12-31. The journey of a thousand drinks begins with one, Ty."
+        "Logged 1 beer for 2026-12-31. The journey of a thousand drinks begins with one, Ty."
         "\nYour YTD count is now 1"
     )
 
@@ -297,7 +297,7 @@ def test_handle_log_command_ignores_blank_location(table, fixed_whimsy):
         {"name": "location", "value": "   "},
     ]))
 
-    assert reply == "Logged 1 beers for 2026-12-30. Cheers.\nYour YTD count is now 0"
+    assert reply == "Logged 1 beer for 2026-12-30. Cheers.\nYour YTD count is now 0"
     assert "location" not in table.put_item.call_args_list[1].kwargs["Item"]
 
 
@@ -309,7 +309,7 @@ def test_handle_log_command_defaults_date_to_today(table, fixed_whimsy):
     ]))
 
     today = datetime.now().strftime("%Y-%m-%d")
-    assert reply == f"Logged 1 Red wines for {today}. Cheers.\nYour YTD count is now 0"
+    assert reply == f"Logged 1 Red wine for {today}. Cheers.\nYour YTD count is now 0"
 
 
 # --- handle_stat_command ----------------------------------------------------
@@ -434,3 +434,17 @@ def test_handle_log_command_stores_trimmed_type(table, fixed_whimsy):
     ]))
 
     assert table.put_item.call_args_list[1].kwargs["Item"]["drink_type"] == "beer"
+
+
+@pytest.mark.parametrize("amount, subtype, drink_type, what", [
+    (1, None, None, "1 drink"),
+    (3, None, None, "3 drinks"),
+    (1, None, "beer", "1 beer"),
+    (1, "IPA", "beer", "1 IPA"),
+    (1, "Red", "wine", "1 Red wine"),
+    (2, "Red", "wine", "2 Red wines"),
+])
+def test_craft_response_singular_for_one(fixed_whimsy, amount, subtype, drink_type, what):
+    assert app.craft_response(amount, subtype, drink_type, "2026-12-31", "Ty", 1) == (
+        f"Logged {what} for 2026-12-31. Cheers.\nYour YTD count is now 1"
+    )

@@ -159,6 +159,11 @@ def normalize_type(drink_type):
     return cleaned
 
 
+def pluralize(word, amount):
+    """Add an "s" unless exactly one was logged."""
+    return word if amount == 1 else f"{word}s"
+
+
 # A reply line that already ends with one of these gets no extra period.
 SENTENCE_ENDINGS = (".", "!", "?", "\u2026")
 
@@ -175,11 +180,12 @@ def craft_response(amount, drink_subtype, drink_type, occurred_at, username, ytd
     drink_subtype = normalize_subtype(drink_subtype)
     drink_type = normalize_type(drink_type)
     if drink_subtype == 'Standard':
-        inner = f"Logged {amount} {drink_type or 'drink'}s for {occurred_at}"
+        what = pluralize(drink_type or "drink", amount)
     elif drink_type == "wine":
-        inner = f"Logged {amount} {drink_subtype} {drink_type}s for {occurred_at}"
+        what = f"{drink_subtype} {pluralize(drink_type, amount)}"
     else:
-        inner = f"Logged {amount} {drink_subtype}s for {occurred_at}"
+        what = pluralize(drink_subtype, amount)
+    inner = f"Logged {amount} {what} for {occurred_at}"
     location = normalize_location(location)
     if location:
         inner = f"{inner} (location: {location})"
