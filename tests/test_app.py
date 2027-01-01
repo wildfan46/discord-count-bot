@@ -105,6 +105,28 @@ def test_craft_response_with_location(fixed_whimsy):
     )
 
 
+@pytest.mark.parametrize("drink_type", [None, "", "   ", "none", "None", "NULL"])
+def test_normalize_type_blank(drink_type):
+    assert app.normalize_type(drink_type) is None
+
+
+def test_normalize_type_trims():
+    assert app.normalize_type("  beer ") == "beer"
+
+
+@pytest.mark.parametrize("drink_type", [None, "", "none"])
+def test_craft_response_missing_type_says_drink(fixed_whimsy, drink_type):
+    assert app.craft_response(2, None, drink_type, "2026-12-31", "Ty", 2) == (
+        "Logged 2 drinks for 2026-12-31. Cheers.\nYour YTD count is now 2"
+    )
+
+
+def test_craft_response_missing_type_with_subtype(fixed_whimsy):
+    assert app.craft_response(2, "IPA", None, "2026-12-31", "Ty", 2) == (
+        "Logged 2 IPAs for 2026-12-31. Cheers.\nYour YTD count is now 2"
+    )
+
+
 @pytest.mark.parametrize("quip, expected", [
     ("The journey of a thousand drinks begins with one, Ty.",
      "The journey of a thousand drinks begins with one, Ty."),
@@ -390,3 +412,25 @@ def test_lambda_handler_answers_autocomplete(signed_event):
 
 def test_lambda_handler_ignores_other_interaction_types(signed_event):
     assert app.lambda_handler(signed_event(json.dumps({"type": 3})), None) is None
+
+
+@pytest.mark.parametrize("type_option", [[], [{"name": "type", "value": "none"}]])
+def test_handle_log_command_without_type(table, fixed_whimsy, type_option):
+    reply = app.handle_log_command(log_interaction([
+        {"name": "amount", "value": 2},
+        *type_option,
+        {"name": "date", "value": "2026-12-31"},
+    ]))
+
+    assert reply == "Logged 2 drinks for 2026-12-31. Cheers.\nYour YTD count is now 0"
+    assert "drink_type" not in table.put_item.call_args_list[1].kwargs["Item"]
+
+
+def test_handle_log_command_stores_trimmed_type(table, fixed_whimsy):
+    app.handle_log_command(log_interaction([
+        {"name": "amount", "value": 2},
+        {"name": "type", "value": " beer "},
+        {"name": "date", "value": "2026-12-31"},
+    ]))
+
+    assert table.put_item.call_args_list[1].kwargs["Item"]["drink_type"] == "beer"
