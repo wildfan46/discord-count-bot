@@ -76,7 +76,7 @@ def test_craft_response_blank_subtype(fixed_whimsy, subtype):
 
 def test_craft_response_beer_with_subtype(fixed_whimsy):
     assert app.craft_response(1, "IPA", "beer", "2026-12-30", "Sam", 4) == (
-        "Logged 1 IPAs for 2026-12-30. Cheers.\nYour YTD count is now 4"
+        "Logged 1 IPA for 2026-12-30. Cheers.\nYour YTD count is now 4"
     )
 
 
@@ -88,7 +88,7 @@ def test_craft_response_red_wine(fixed_whimsy):
 
 def test_craft_response_blank_wine(fixed_whimsy):
     assert app.craft_response(1, "", "wine", "2026-12-30", "Sam", 1) == (
-        "Logged 1 wines for 2026-12-30. Cheers.\nYour YTD count is now 1"
+        "Logged 1 wine for 2026-12-30. Cheers.\nYour YTD count is now 1"
     )
 
 
@@ -101,7 +101,54 @@ def test_craft_response_without_location_keeps_wording(fixed_whimsy, location):
 
 def test_craft_response_with_location(fixed_whimsy):
     assert app.craft_response(1, "IPA", "beer", "2026-12-30", "Sam", 4, " bar ") == (
-        "Logged 1 IPAs for 2026-12-30 (location: bar). Cheers.\nYour YTD count is now 4"
+        "Logged 1 IPA for 2026-12-30 (location: bar). Cheers.\nYour YTD count is now 4"
+    )
+
+
+@pytest.mark.parametrize("drink_type", [None, "", "   ", "none", "None", "NULL"])
+def test_normalize_type_blank(drink_type):
+    assert app.normalize_type(drink_type) is None
+
+
+def test_normalize_type_trims():
+    assert app.normalize_type("  beer ") == "beer"
+
+
+@pytest.mark.parametrize("drink_type", [None, "", "none"])
+def test_craft_response_missing_type_says_drink(fixed_whimsy, drink_type):
+    assert app.craft_response(2, None, drink_type, "2026-12-31", "Ty", 2) == (
+        "Logged 2 drinks for 2026-12-31. Cheers.\nYour YTD count is now 2"
+    )
+
+
+def test_craft_response_missing_type_with_subtype(fixed_whimsy):
+    assert app.craft_response(2, "IPA", None, "2026-12-31", "Ty", 2) == (
+        "Logged 2 IPAs for 2026-12-31. Cheers.\nYour YTD count is now 2"
+    )
+
+
+@pytest.mark.parametrize("quip, expected", [
+    ("The journey of a thousand drinks begins with one, Ty.",
+     "The journey of a thousand drinks begins with one, Ty."),
+    ("At least it isn't water I guess", "At least it isn't water I guess."),
+    ("Your liver has entered the chat.  ", "Your liver has entered the chat."),
+    ("Another one?", "Another one?"),
+    ("Cheers!", "Cheers!"),
+    ("Well\u2026", "Well\u2026"),
+    ("[Google Maps](https://example.com)", "[Google Maps](https://example.com)."),
+])
+def test_end_sentence(quip, expected):
+    assert app.end_sentence(quip) == expected
+
+
+def test_craft_response_no_double_period(monkeypatch):
+    monkeypatch.setattr(
+        app, "get_whimsical_response",
+        lambda count, name: f"The journey of a thousand drinks begins with one, {name}.",
+    )
+    assert app.craft_response(1, None, "beer", "2026-12-31", "Ty", 1) == (
+        "Logged 1 beer for 2026-12-31. The journey of a thousand drinks begins with one, Ty."
+        "\nYour YTD count is now 1"
     )
 
 
@@ -250,7 +297,7 @@ def test_handle_log_command_ignores_blank_location(table, fixed_whimsy):
         {"name": "location", "value": "   "},
     ]))
 
-    assert reply == "Logged 1 beers for 2026-12-30. Cheers.\nYour YTD count is now 0"
+    assert reply == "Logged 1 beer for 2026-12-30. Cheers.\nYour YTD count is now 0"
     assert "location" not in table.put_item.call_args_list[1].kwargs["Item"]
 
 
@@ -262,7 +309,7 @@ def test_handle_log_command_defaults_date_to_today(table, fixed_whimsy):
     ]))
 
     today = datetime.now().strftime("%Y-%m-%d")
-    assert reply == f"Logged 1 Red wines for {today}. Cheers.\nYour YTD count is now 0"
+    assert reply == f"Logged 1 Red wine for {today}. Cheers.\nYour YTD count is now 0"
 
 
 # --- handle_stat_command ----------------------------------------------------
@@ -365,3 +412,39 @@ def test_lambda_handler_answers_autocomplete(signed_event):
 
 def test_lambda_handler_ignores_other_interaction_types(signed_event):
     assert app.lambda_handler(signed_event(json.dumps({"type": 3})), None) is None
+
+
+@pytest.mark.parametrize("type_option", [[], [{"name": "type", "value": "none"}]])
+def test_handle_log_command_without_type(table, fixed_whimsy, type_option):
+    reply = app.handle_log_command(log_interaction([
+        {"name": "amount", "value": 2},
+        *type_option,
+        {"name": "date", "value": "2026-12-31"},
+    ]))
+
+    assert reply == "Logged 2 drinks for 2026-12-31. Cheers.\nYour YTD count is now 0"
+    assert "drink_type" not in table.put_item.call_args_list[1].kwargs["Item"]
+
+
+def test_handle_log_command_stores_trimmed_type(table, fixed_whimsy):
+    app.handle_log_command(log_interaction([
+        {"name": "amount", "value": 2},
+        {"name": "type", "value": " beer "},
+        {"name": "date", "value": "2026-12-31"},
+    ]))
+
+    assert table.put_item.call_args_list[1].kwargs["Item"]["drink_type"] == "beer"
+
+
+@pytest.mark.parametrize("amount, subtype, drink_type, what", [
+    (1, None, None, "1 drink"),
+    (3, None, None, "3 drinks"),
+    (1, None, "beer", "1 beer"),
+    (1, "IPA", "beer", "1 IPA"),
+    (1, "Red", "wine", "1 Red wine"),
+    (2, "Red", "wine", "2 Red wines"),
+])
+def test_craft_response_singular_for_one(fixed_whimsy, amount, subtype, drink_type, what):
+    assert app.craft_response(amount, subtype, drink_type, "2026-12-31", "Ty", 1) == (
+        f"Logged {what} for 2026-12-31. Cheers.\nYour YTD count is now 1"
+    )
