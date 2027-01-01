@@ -29,7 +29,8 @@ def test_slot_key():
 def test_build_prompt_names_tiers_examples_and_count():
     prompt = refresh.build_prompt(7)
     assert "Write 7 new lines for each tier" in prompt
-    assert '"5": five or more drinks' in prompt
+    assert '"5": five or more drinks at once' in prompt
+    assert "not necessarily their first" in prompt
     assert "Your liver has entered the chat" in prompt
     assert "{name}" in prompt
     assert "egg them on toward the next round" in prompt

@@ -49,9 +49,10 @@ MAX_QUIP_LENGTH = 150
 
 # Tiers are named by their lowest drink count, as in src/app.py.
 TIERS = {
-    "1": "their first drink of the day",
-    "2": "two to four drinks",
-    "5": "five or more drinks",
+    "1": "a single drink (not necessarily their first; people often log "
+    "drinks one at a time as they go)",
+    "2": "two to four drinks at once",
+    "5": "five or more drinks at once",
 }
 
 # A few of the original lines, so Gemini keeps the same voice.
@@ -80,7 +81,8 @@ def build_prompt(per_tier):
     lines = [
         "You write short, witty one-line replies for a Discord bot that a "
         "group of friends uses to log drinks. The bot posts one line right "
-        "after someone logs a drink, picked by how many they just logged.",
+        "after someone logs drinks, picked by how many they logged in that "
+        "one entry.",
         "",
         "The audience is a tight group of friends around 30 who drink "
         "responsibly and love giving each other a hard time. They want the "
