@@ -97,12 +97,15 @@ Resources:
             ParameterName: "discord-count-bot/prod/GEMINI_API_KEY"
       Events:
         DailyRefresh:
-          Type: ScheduleV2
+          # A classic EventBridge rule (events:PutRule) rather than EventBridge
+          # Scheduler, which the deploy role has no permissions for. The cron
+          # is in UTC: 10:00 UTC is 4 AM Central in winter
+          # and 5 AM during daylight saving time.
+          Type: Schedule
           Properties:
             Name: discord-count-quip-refresh
             Description: Refresh the bot's witty replies every morning
-            ScheduleExpression: cron(0 4 * * ? *)
-            ScheduleExpressionTimezone: America/Chicago
+            Schedule: cron(0 10 * * ? *)
 
   # Explicit Lambda Permission
   ConfigLambdaPermission:

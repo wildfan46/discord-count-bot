@@ -95,7 +95,7 @@ The line the bot adds after each `/log` comes from the DynamoDB table
 (PK `QUIPS`, SK `TIER#<tier>#<nn>`), where tier `1` is one drink, `2` is two
 to four and `5` is five or more. A second function,
 `discord-count-quip-refresher` (`quip_refresher/refresh.py`), runs every day
-at 4 AM Central, asks Google Gemini for 10 new lines per tier and overwrites
+at 10:00 UTC (4 AM Central, 5 AM during daylight saving time), asks Google Gemini for 10 new lines per tier and overwrites
 those slots. A line that is too long, has a link or an @ mention, or uses a
 placeholder other than `{name}` is skipped, and its slot keeps the previous
 line. If the table has no lines for a tier, or the read fails, the bot uses
